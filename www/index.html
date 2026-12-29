@@ -1,11 +1,496 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-    <meta http-equiv="Refresh" content="0; url='https://example.com/'" />
-    <script>window.location.replace("https://example.com/");</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game Monitor + MC Graph + Crosshair</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #111827;
+      --border: rgba(56, 189, 248, 0.25);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 36px;
+    }
+
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top h1 { font-size: 1.15rem; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .stat {
+      background: #0b1120;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .stat-label { font-size: 0.72rem; color: var(--muted); }
+    .stat-val { font-size: 1.15rem; font-weight: 800; margin-top: 2px; }
+
+    canvas {
+      width: 100%;
+      height: 120px;
+      background: #060a12;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      display: block;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: column;
+      gap: 10px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.86rem;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    button, select, input[type="number"] {
+      background: #0b1120;
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    button { cursor: pointer; }
+    button.active {
+      background: var(--accent);
+      color: #070b14;
+      border-color: var(--accent);
+    }
+
+    input[type="range"] { width: 130px; accent-color: var(--accent); }
+    input[type="color"] { width: 46px; height: 32px; border: 0; background: none; }
+
+    .note {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    /* --- Overlay Crosshair & HUD (di dalam halaman) --- */
+    #overlay-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      display: none;
+    }
+
+    #overlay-hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      background: rgba(7, 11, 20, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      pointer-events: auto;
+      touch-action: none;
+      user-select: none;
+    }
+
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 36px;
+      height: 36px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .ch-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .ch-h, .ch-v {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .ch-h { width: 100%; height: 2px; }
+    .ch-v { width: 2px; height: 100%; }
+
+    .ch-gap .ch-h {
+      background: linear-gradient(
+        90deg,
+        currentColor 0 36%,
+        transparent 36% 64%,
+        currentColor 64% 100%
+      );
+    }
+    .ch-gap .ch-v {
+      background: linear-gradient(
+        180deg,
+        currentColor 0 36%,
+        transparent 36% 64%,
+        currentColor 64% 100%
+      );
+    }
+  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#ffffff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;">
-    Redirecting...
+<body>
+  <main class="app">
+    <div class="top">
+      <h1>Game Monitor & Crosshair</h1>
+      <button id="toggle-overlay">Overlay: OFF</button>
+    </div>
+
+    <!-- Pembaca FPS, Frame Time, Suhu -->
+    <section class="card">
+      <div class="title">Monitoring FPS & Suhu</div>
+      <div class="grid-3">
+        <div class="stat">
+          <div class="stat-label">FPS</div>
+          <div class="stat-val" id="fps-val" style="color: var(--green);">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Frame Time (MC)</div>
+          <div class="stat-val" id="ft-val">0.0 ms</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Suhu HP</div>
+          <div class="stat-val" id="temp-val">35.0°C</div>
+        </div>
+      </div>
+
+      <div class="btn-row" id="fps-lock">
+        <button data-fps="30">Lock 30</button>
+        <button data-fps="60" class="active">Lock 60</button>
+        <button data-fps="90">Lock 90</button>
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
+        <label for="temp-input">Input/Kalibrasi Suhu (°C)</label>
+        <input id="temp-input" type="number" step="0.5" min="25" max="55" value="35.0" style="width: 92px;" />
+      </div>
+    </section>
+
+    <!-- Grafik MC (Frame Time & FPS History) -->
+    <section class="card">
+      <div class="title">Grafik MC (Frame Time & FPS)</div>
+      <canvas id="mc-graph" width="440" height="120"></canvas>
+      <div class="note">Garis hijau: FPS relatif | Garis biru: Frame time (ms). Semakin rata grafiknya, semakin stabil frame pacing.</div>
+    </section>
+
+    <!-- Pengaturan Crosshair -->
+    <section class="card">
+      <div class="title">Pengaturan Crosshair</div>
+      <div class="controls">
+        <div class="row">
+          <label for="ch-style">Model</label>
+          <select id="ch-style">
+            <option value="gap">Cross + Gap</option>
+            <option value="dot">Dot Only</option>
+            <option value="full">Full Cross</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="ch-size">Ukuran</label>
+          <input id="ch-size" type="range" min="16" max="80" value="36" />
+        </div>
+        <div class="row">
+          <label for="ch-opacity">Opacity</label>
+          <input id="ch-opacity" type="range" min="0.2" max="1" step="0.05" value="0.9" />
+        </div>
+        <div class="row">
+          <label for="ch-color">Warna</label>
+          <input id="ch-color" type="color" value="#38bdf8" />
+        </div>
+      </div>
+      <div class="note">
+        Catatan: Mode Overlay ini hanya tampil di atas halaman HTML/browser (bukan floating di atas aplikasi game lain seperti Free Fire).
+      </div>
+    </section>
+  </main>
+
+  <!-- Overlay Layer -->
+  <div id="overlay-layer">
+    <div id="overlay-hud">FPS: <span id="ov-fps">0</span> | <span id="ov-temp">35.0°C</span></div>
+    <div id="crosshair" class="ch-gap">
+      <div class="ch-h"></div>
+      <div class="ch-v"></div>
+      <div class="ch-dot"></div>
+    </div>
+  </div>
+
+  <script>
+    // --- FPS & Frame Time Loop ---
+    let targetFps = 60;
+    let lastTick = performance.now();
+    let lastFpsUpdate = performance.now();
+    let frames = 0;
+    let currentFps = 0;
+    let currentFt = 0;
+
+    const fpsHistory = Array(60).fill(60);
+    const ftHistory = Array(60).fill(16.6);
+
+    const fpsVal = document.getElementById("fps-val");
+    const ftVal = document.getElementById("ft-val");
+    const ovFps = document.getElementById("ov-fps");
+    const canvas = document.getElementById("mc-graph");
+    const ctx = canvas.getContext("2d");
+
+    document.querySelectorAll("#fps-lock button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#fps-lock button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        targetFps = Number(btn.dataset.fps);
+      });
+    });
+
+    function drawGraph() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid tipis
+      ctx.strokeStyle = "rgba(255,255,255,0.07)";
+      ctx.lineWidth = 1;
+      for (let y = 20; y < h; y += 30) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Garis Frame Time (biru)
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ftHistory.forEach((ft, i) => {
+        const x = (i / (ftHistory.length - 1)) * w;
+        const norm = Math.min(ft / 40, 1);
+        const y = h - norm * (h - 12) - 6;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Garis FPS (hijau)
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      fpsHistory.forEach((fps, i) => {
+        const x = (i / (fpsHistory.length - 1)) * w;
+        const norm = Math.min(fps / 120, 1);
+        const y = h - norm * (h - 12) - 6;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function loop(now) {
+      const interval = 1000 / targetFps;
+      const delta = now - lastTick;
+
+      if (delta >= interval - 0.5) {
+        lastTick = now - (delta % interval);
+        frames++;
+        currentFt = delta;
+      }
+
+      if (now - lastFpsUpdate >= 1000) {
+        currentFps = frames;
+        frames = 0;
+        lastFpsUpdate = now;
+
+        fpsVal.textContent = currentFps;
+        ftVal.textContent = currentFt.toFixed(1) + " ms";
+        ovFps.textContent = currentFps;
+
+        fpsVal.style.color =
+          currentFps >= targetFps * 0.85 ? "var(--green)" :
+          currentFps >= targetFps * 0.5 ? "var(--yellow)" : "var(--red)";
+
+        fpsHistory.push(currentFps);
+        fpsHistory.shift();
+        ftHistory.push(currentFt);
+        ftHistory.shift();
+        drawGraph();
+      }
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    // --- Suhu HP (Manual / Estimasi) ---
+    const tempInput = document.getElementById("temp-input");
+    const tempVal = document.getElementById("temp-val");
+    const ovTemp = document.getElementById("ov-temp");
+
+    function syncTemp() {
+      const t = Number(tempInput.value || 35).toFixed(1);
+      tempVal.textContent = `${t}°C`;
+      ovTemp.textContent = `${t}°C`;
+      tempVal.style.color = t >= 42 ? "var(--red)" : t >= 39 ? "var(--yellow)" : "var(--text)";
+    }
+    tempInput.addEventListener("input", syncTemp);
+    syncTemp();
+
+    // --- Crosshair & Overlay ---
+    const overlayLayer = document.getElementById("overlay-layer");
+    const toggleOverlay = document.getElementById("toggle-overlay");
+    const ch = document.getElementById("crosshair");
+    const chStyle = document.getElementById("ch-style");
+    const chSize = document.getElementById("ch-size");
+    const chOpacity = document.getElementById("ch-opacity");
+    const chColor = document.getElementById("ch-color");
+    const chDot = ch.querySelector(".ch-dot");
+    const chH = ch.querySelector(".ch-h");
+    const chV = ch.querySelector(".ch-v");
+
+    let overlayOn = false;
+    toggleOverlay.addEventListener("click", () => {
+      overlayOn = !overlayOn;
+      overlayLayer.style.display = overlayOn ? "block" : "none";
+      toggleOverlay.textContent = overlayOn ? "Overlay: ON" : "Overlay: OFF";
+      toggleOverlay.classList.toggle("active", overlayOn);
+    });
+
+    function updateCrosshair() {
+      const size = Number(chSize.value);
+      const color = chColor.value;
+      const opacity = Number(chOpacity.value);
+      const mode = chStyle.value;
+
+      ch.style.width = `${size}px`;
+      ch.style.height = `${size}px`;
+      ch.style.opacity = opacity;
+      ch.style.color = color;
+
+      chDot.style.background = color;
+      chH.style.background = "";
+      chV.style.background = "";
+
+      ch.classList.remove("ch-gap");
+      if (mode === "gap") {
+        ch.classList.add("ch-gap");
+        chH.style.display = "block";
+        chV.style.display = "block";
+        chDot.style.display = "block";
+      } else if (mode === "dot") {
+        chH.style.display = "none";
+        chV.style.display = "none";
+        chDot.style.display = "block";
+      } else {
+        chH.style.display = "block";
+        chV.style.display = "block";
+        chH.style.background = color;
+        chV.style.background = color;
+        chDot.style.display = "none";
+      }
+    }
+
+    [chStyle, chSize, chOpacity, chColor].forEach((el) => el.addEventListener("input", updateCrosshair));
+    updateCrosshair();
+
+    // --- Geser HUD Overlay ---
+    const hud = document.getElementById("overlay-hud");
+    let dragging = false, offsetX = 0, offsetY = 0;
+
+    hud.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      const rect = hud.getBoundingClientRect();
+      offsetX = e.clientX - rect.left;
+      offsetY = e.clientY - rect.top;
+      hud.setPointerCapture(e.pointerId);
+    });
+
+    hud.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      hud.style.left = `${Math.max(6, e.clientX - offsetX)}px`;
+      hud.style.top = `${Math.max(6, e.clientY - offsetY)}px`;
+    });
+
+    hud.addEventListener("pointerup", () => { dragging = false; });
+  </script>
 </body>
 </html>
